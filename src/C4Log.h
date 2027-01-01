@@ -238,6 +238,9 @@ public:
 	void OpenLog(bool verbose);
 	int GetLogFD() const noexcept { return clonkLogFD; }
 
+	// clonk-harness: while this is set, log lines go only to the log file and to stdout, not to the message board
+	bool HideFromGui{false};
+
 public:
 	const std::shared_ptr<spdlog::logger> &GetLogger() const noexcept { return logger; }
 	const std::shared_ptr<spdlog::logger> &GetLoggerSilent() const noexcept { return loggerSilent; }

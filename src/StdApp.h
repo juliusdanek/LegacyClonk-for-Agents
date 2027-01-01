@@ -279,6 +279,9 @@ public:
 	// a command from stdin
 	virtual void OnCommand(const char *szCmd) = 0; // callback
 
+	// clonk-harness: true while the game reads commands from the pipe of CLONK_COMMAND_PIPE
+	bool HasCommandPipe() const { return commandPipe != -1; }
+
 	// notify user to get back to the program
 	void NotifyUserIfInactive()
 	{
@@ -395,6 +398,12 @@ protected:
 	// commands from stdin (console only)
 	StdStrBuf CmdBuf;
 	bool ReadStdInCommand();
+
+	// clonk-harness: the named pipe of CLONK_COMMAND_PIPE, for a game with a window (not on Windows). -1: no pipe.
+	int commandPipe{-1};
+	std::string commandText;
+	void OpenCommandPipe();
+	void ReadCommandPipe();
 
 	friend class CStdGL;
 	friend class CStdWindow;

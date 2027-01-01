@@ -290,6 +290,8 @@ void C4ControlScript::Execute(const std::shared_ptr<spdlog::logger> &) const
 	else
 		// default: Fallback to global context
 		pScript = &Game.ScriptEngine;
+	// clonk-harness: with a command pipe, an agent sends many commands. Their lines and errors stay off the screen.
+	Application.LogSystem.HideFromGui = Application.HasCommandPipe();
 	C4Value rVal(pScript->DirectExec(pObj, szScript, "console script", false, Strict));
 	// show messages
 	// print script
@@ -310,6 +312,7 @@ void C4ControlScript::Execute(const std::shared_ptr<spdlog::logger> &) const
 	}
 	else
 		LogNTr(" = {}", rVal.GetDataString());
+	Application.LogSystem.HideFromGui = false; // clonk-harness
 }
 
 void C4ControlScript::CompileFunc(StdCompiler *pComp)

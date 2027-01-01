@@ -226,6 +226,8 @@ void C4LogSystem::GuiSink::sink_it_(const spdlog::details::log_msg &msg)
 
 void C4LogSystem::GuiSink::DoLog(const std::string &message)
 {
+	if (Application.LogSystem.HideFromGui) return; // clonk-harness
+
 	if (C4GameLobby::MainDlg *const lobby{Game.Network.GetLobby()}; lobby && Game.pGUI)
 	{
 		lobby->OnLog(message.c_str());

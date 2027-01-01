@@ -47,7 +47,7 @@ void C4AulExecError::show() const
 	// log
 	C4AulError::show();
 	// debug mode object message
-	if (Game.DebugMode)
+	if (Game.DebugMode && !Application.LogSystem.HideFromGui) // clonk-harness
 	{
 		if (cObj)
 		{
