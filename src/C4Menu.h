@@ -125,6 +125,12 @@ public:
 	C4ID GetC4ID() const { return id; }
 	C4Object *GetObject() const { return Object; }
 	const char *GetCommand() const { return Command; }
+	// clonk-harness patch 0004: read access for the script functions GetMenuItem and GetMenuCaption.
+	const char *GetCaption() const { return Caption; }
+	int32_t GetCount() const { return Count; }
+	bool HasOwnValue() const { return fOwnValue; }
+	int32_t GetValue() const { return iValue; }
+	bool GetIsSelectable() const { return IsSelectable; }
 
 	void ClearObject() { Object = nullptr; }
 
@@ -177,6 +183,8 @@ public:
 	int32_t GetIdentification();
 	int32_t GetItemCount();
 	int32_t GetSelection();
+	const char *GetMenuCaption() const { return Caption; } // clonk-harness patch 0004
+	int32_t GetStyle() const { return Style; } // clonk-harness patch 0004
 	bool IsContextMenu() { return Style == C4MN_Style_Context; }
 	int GetSymbolSize();
 	int32_t GetItemHeight() { return ItemHeight; }
