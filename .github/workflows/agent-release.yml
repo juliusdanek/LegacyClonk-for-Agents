@@ -104,59 +104,38 @@ jobs:
       - name: Smoke test with a window
         run: agent/smoke-window.sh dist/LegacyClonk-agent-linux-x86_64-window.tar.gz agent/out/game-data
 
-  macos:
-    name: macOS arm64, ${{ matrix.variant }}
+  # Up to three attempts, one after the other. Hosted macOS arm64 runners are scarce: GitHub cancels a job that waits
+  # 15 minutes for one. The next attempt starts when the one before ended in any way but "success" and was not skipped.
+  # It does not start when a person or a newer push cancelled the run.
+  macos-1:
+    name: macOS arm64, attempt 1
     if: >-
       github.event_name != 'pull_request'
       || github.event.pull_request.head.repo.full_name != github.repository
       || !startsWith(github.head_ref, 'claude/')
-    runs-on: macos-15
-    timeout-minutes: 60
-    strategy:
-      fail-fast: false
-      matrix:
-        variant: [no-window, window]
-    steps:
-      - uses: actions/checkout@v6
-        with:
-          persist-credentials: false
-      - name: Install LLVM and Ninja
-        env:
-          HOMEBREW_NO_INSTALL_CLEANUP: 1
-          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
-        run: |
-          brew update
-          brew install llvm@22 ninja
-      - name: Remove the PNG headers of Mono
-        # As in autobuild/platforms/Mac.sh: the build would find them before those of deps/.
-        run: sudo rm -rf /Library/Frameworks/Mono.framework/Headers
-      - name: Build
-        run: agent/build-macos.sh ${{ matrix.variant }}
-      - name: Package
-        run: agent/package.sh ${{ matrix.variant }}
-      - name: Inspect
-        run: agent/inspect.sh agent/out/dist/LegacyClonk-agent-macos-arm64-${{ matrix.variant }}.tar.gz
-      - name: Download game data
-        run: agent/get-game-data.sh agent/out/game-data
-      - name: Smoke test without a window
-        if: matrix.variant == 'no-window'
-        run: agent/smoke-no-window.sh agent/out/dist/LegacyClonk-agent-macos-arm64-no-window.tar.gz agent/out/game-data
-      - name: Smoke test with a window (a failure does not stop the run)
-        if: matrix.variant == 'window'
-        # It is not known if a hosted runner gives the game a screen with OpenGL. So read the log of this step:
-        # it says "Passed" or shows why the game did not start. Test the app on a real Mac before you publish a draft.
-        continue-on-error: true
-        run: agent/smoke-window.sh agent/out/dist/LegacyClonk-agent-macos-arm64-window.tar.gz agent/out/game-data
-      - uses: actions/upload-artifact@v7
-        with:
-          name: LegacyClonk-agent-macos-arm64-${{ matrix.variant }}
-          path: agent/out/dist/*.tar.gz
-          if-no-files-found: error
-          compression-level: 0
+    uses: ./.github/workflows/agent-macos.yml
+
+  macos-2:
+    name: macOS arm64, attempt 2
+    needs: [macos-1]
+    if: ${{ !cancelled() && needs.macos-1.result != 'success' && needs.macos-1.result != 'skipped' }}
+    uses: ./.github/workflows/agent-macos.yml
+
+  macos-3:
+    name: macOS arm64, attempt 3
+    needs: [macos-2]
+    if: ${{ !cancelled() && needs.macos-2.result != 'success' && needs.macos-2.result != 'skipped' }}
+    uses: ./.github/workflows/agent-macos.yml
 
   checksums:
     name: Checksums
-    needs: [linux, linux-newer, macos]
+    needs: [linux, linux-newer, macos-1, macos-2, macos-3]
+    # Needs all Linux jobs and one good macOS attempt. The other attempts are failed, cancelled or skipped.
+    if: >-
+      ${{ !cancelled()
+      && needs.linux.result == 'success'
+      && needs.linux-newer.result == 'success'
+      && (needs.macos-1.result == 'success' || needs.macos-2.result == 'success' || needs.macos-3.result == 'success') }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
@@ -179,7 +158,11 @@ jobs:
   draft-release:
     name: Draft release
     needs: [checksums]
-    if: github.event_name == 'push' && github.ref_type == 'tag'
+    # The result of Checksums must be named: a failed macOS attempt before it would make GitHub skip this job.
+    if: >-
+      ${{ !cancelled()
+      && needs.checksums.result == 'success'
+      && github.event_name == 'push' && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     permissions:
