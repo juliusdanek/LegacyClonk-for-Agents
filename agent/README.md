@@ -17,6 +17,7 @@ It is not an official LegacyClonk release. The LegacyClonk project does not supp
 | Script functions | `GetMenuCaption`, `GetMenuItem`, `MenuControl`, `GetObjectMessage` and `PlayerControl` read menus and messages and press keys. | The functions do nothing until a script calls them. |
 | Goal count | At the end of a round, the log has the line `Goals fulfilled: X of Y.` | Not switchable. |
 | Command pipe | `CLONK_COMMAND_PIPE=<path>` names a named pipe. The game with a window reads commands from it. | The game with a window reads no commands. |
+| Network build number | Network games use the build number of upstream plus 1000000. This fork and the stock game refuse to join each other. | Not switchable. The build number in scripts, saved games, records and the log is the one of upstream. |
 
 The commit messages on the branch have the details and the limits.
 Set the file mode of the command pipe to 600. The game does not check who writes to it.
@@ -98,6 +99,9 @@ On macOS, some versions are not fixed: the exact version of LLVM 22, Ninja, the 
 ## How to make a release
 
 `.github/workflows/agent-release.yml` runs these scripts for each push to `agent-v*` and `claude/**` and for each pull request into `agent-v*`.
+The macOS part gets up to three attempts, because GitHub cancels a job that finds no free runner. GitHub can mark the whole run as failed although a later attempt succeeded.
+The release files are complete when the job "Checksums" is green.
+
 A pushed tag `v365-agent.<number>` also makes a draft release. Check the draft and test the app on a Mac, then publish it.
 
 ## Licenses

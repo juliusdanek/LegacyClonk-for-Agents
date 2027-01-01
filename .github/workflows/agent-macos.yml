@@ -1,0 +1,71 @@
+# One attempt to build and test both programs for macOS arm64. agent-release.yml calls it up to three times,
+# because GitHub cancels a job that gets no macOS arm64 runner within 15 minutes.
+# Both programs share one job, so that an attempt needs only one runner.
+name: Agent macOS
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  build:
+    name: Build and test
+    # Without this line, a failed earlier attempt could count for this job too, and GitHub would skip it.
+    if: ${{ !cancelled() }}
+    runs-on: macos-15
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install LLVM and Ninja
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          brew update
+          brew install llvm@22 ninja
+      - name: Remove the PNG headers of Mono
+        # As in autobuild/platforms/Mac.sh: the build would find them before those of deps/.
+        run: sudo rm -rf /Library/Frameworks/Mono.framework/Headers
+      - name: Download game data
+        run: agent/get-game-data.sh agent/out/game-data
+      # The second build uses the tools and deps/ of the first one. Each program has its own build folder.
+      - name: Build without a window
+        run: agent/build-macos.sh no-window
+      - name: Package and inspect without a window
+        run: |
+          agent/package.sh no-window
+          agent/inspect.sh agent/out/dist/LegacyClonk-agent-macos-arm64-no-window.tar.gz
+      - name: Smoke test without a window
+        run: agent/smoke-no-window.sh agent/out/dist/LegacyClonk-agent-macos-arm64-no-window.tar.gz agent/out/game-data
+      - name: Build with a window
+        run: agent/build-macos.sh window
+      - name: Package and inspect with a window
+        run: |
+          agent/package.sh window
+          agent/inspect.sh agent/out/dist/LegacyClonk-agent-macos-arm64-window.tar.gz
+      - name: Smoke test with a window
+        run: agent/smoke-window.sh agent/out/dist/LegacyClonk-agent-macos-arm64-window.tar.gz agent/out/game-data
+      # Uploads come last, when all tests have passed. overwrite: if an earlier attempt failed between its two uploads,
+      # this attempt replaces what it left.
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LegacyClonk-agent-macos-arm64-no-window
+          path: agent/out/dist/LegacyClonk-agent-macos-arm64-no-window.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LegacyClonk-agent-macos-arm64-window
+          path: agent/out/dist/LegacyClonk-agent-macos-arm64-window.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
