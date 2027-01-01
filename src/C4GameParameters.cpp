@@ -23,6 +23,7 @@
 #include "C4Gui.h"
 #include "C4Wrappers.h"
 
+#include <cstdlib>
 #include <iterator>
 
 // C4GameRes
@@ -423,6 +424,12 @@ bool C4GameParameters::Load(C4Group &hGroup, C4Scenario *pScenario, const char *
 
 		// Set random seed
 		RandomSeed = static_cast<int32_t>(time(nullptr));
+		// clonk-harness: the environment variable CLONK_SEED (a number) fixes the seed, for a reproducible round.
+		if (const char *const fixedSeed{std::getenv("CLONK_SEED")}; fixedSeed && *fixedSeed)
+		{
+			RandomSeed = static_cast<int32_t>(std::strtol(fixedSeed, nullptr, 10));
+			LogNTr("clonk-harness: RandomSeed fixed by CLONK_SEED: {}", RandomSeed);
+		}
 
 		// Set control rate default
 		if (ControlRate < 0)
