@@ -27,12 +27,12 @@ struct C4GameVersion
 	int32_t iVer[4];
 	int32_t iBuild;
 
-	C4GameVersion(const char *szEngine = C4ENGINENAME, int32_t iVer1 = C4XVER1, int32_t iVer2 = C4XVER2, int32_t iVer3 = C4XVER3, int32_t iVer4 = C4XVER4, int32_t iVerBuild = C4XVERBUILD)
+	C4GameVersion(const char *szEngine = C4ENGINENAME, int32_t iVer1 = C4XVER1, int32_t iVer2 = C4XVER2, int32_t iVer3 = C4XVER3, int32_t iVer4 = C4XVER4, int32_t iVerBuild = C4NETVERBUILD)
 	{
 		Set(szEngine, iVer1, iVer2, iVer3, iVer4, iVerBuild);
 	}
 
-	void Set(const char *szEngine = C4ENGINENAME, int32_t iVer1 = C4XVER1, int32_t iVer2 = C4XVER2, int32_t iVer3 = C4XVER3, int32_t iVer4 = C4XVER4, int32_t iVerBuild = C4XVERBUILD)
+	void Set(const char *szEngine = C4ENGINENAME, int32_t iVer1 = C4XVER1, int32_t iVer2 = C4XVER2, int32_t iVer3 = C4XVER3, int32_t iVer4 = C4XVER4, int32_t iVerBuild = C4NETVERBUILD)
 	{
 		sEngineName.CopyValidated(szEngine); iVer[0] = iVer1; iVer[1] = iVer2; iVer[2] = iVer3; iVer[3] = iVer4; iBuild = iVerBuild;
 	}

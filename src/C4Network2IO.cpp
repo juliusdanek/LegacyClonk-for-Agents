@@ -1603,10 +1603,10 @@ void C4PacketPostMortem::CompileFunc(StdCompiler *pComp)
 // *** C4PacketConn
 
 C4PacketConn::C4PacketConn()
-	: iVer(C4XVERBUILD) {}
+	: iVer(C4NETVERBUILD) {}
 
 C4PacketConn::C4PacketConn(const C4ClientCore &nCCore, uint32_t inConnID, const char *szPassword)
-	: iVer(C4XVERBUILD),
+	: iVer(C4NETVERBUILD),
 	iConnID(inConnID),
 	CCore(nCCore),
 	Password(szPassword) {}

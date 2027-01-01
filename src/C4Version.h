@@ -33,6 +33,10 @@
 #define C4VERSIONEXTRA ""
 /* These values are now controlled by the file source/version - DO NOT MODIFY DIRECTLY */
 
+// Build number for network games only. The engine changes of this fork would make a round with the stock game lose
+// synchronization, so the two must refuse each other. Everything else (scripts, saves, config, updates) uses C4XVERBUILD.
+#define C4NETVERBUILD (C4XVERBUILD + 1000000)
+
 // Build Options
 #ifndef NDEBUG
 #define C4BUILDDEBUG " DEBUG"

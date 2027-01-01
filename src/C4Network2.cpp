@@ -1306,9 +1306,9 @@ void C4Network2::HandleConn(const C4PacketConn &Pkt, C4Network2IOConnection *pCo
 	std::string tmp;
 	// check engine version
 	bool fWrongPassword = false;
-	if (Pkt.getVer() != C4XVERBUILD)
+	if (Pkt.getVer() != C4NETVERBUILD)
 	{
-		tmp = std::format("wrong engine ({}, I have {})", Pkt.getVer(), C4XVERBUILD);
+		tmp = std::format("wrong engine ({}, I have {})", Pkt.getVer(), C4NETVERBUILD);
 		szReply = tmp.c_str();
 		fOK = false;
 	}
