@@ -3,6 +3,7 @@ on:
   push:
     tags:
       - '*'
+      - '!v*-agent.*' # agent-release.yml makes these releases
 
 defaults:
   run:

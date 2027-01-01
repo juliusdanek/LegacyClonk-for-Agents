@@ -1,5 +1,7 @@
 # LegacyClonk
 
+> This branch belongs to a fork for programs that play the game. It is not an official LegacyClonk release. See [agent/README.md](agent/README.md).
+
 ![Logo](planet/Graphics.c4g/Logo.png)
 
 LC (short for LegacyClonk) is a fan project based on Clonk Rage.
