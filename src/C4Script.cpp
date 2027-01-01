@@ -4481,6 +4481,73 @@ static C4ValueInt FnGetMenuSelection(C4AulContext *cthr, C4Object *pObj)
 	return pObj->Menu->GetSelection();
 }
 
+// clonk-harness patch 0004: read the open menu of an object, press one menu key for it, and press one key of a player.
+// These functions only expose what the engine has. They have no effect unless a script calls them.
+// The title that the engine shows over the open menu. A menu of the normal style shows the caption of the selected
+// row, and its own caption only with no selected row (C4Menu::SetSelection). Other styles show their own caption.
+static C4String *FnGetMenuCaption(C4AulContext *cthr, C4Object *pObj)
+{
+	if (!pObj) pObj = cthr->Obj;
+	if (!pObj || !pObj->Menu || !pObj->Menu->IsActive()) return nullptr;
+	C4Menu *pMenu = pObj->Menu;
+	if (pMenu->GetStyle() == C4MN_Style_Normal)
+		if (C4MenuItem *pSel = pMenu->GetSelectedItem())
+			return String(pSel->GetCaption());
+	return String(pMenu->GetMenuCaption());
+}
+
+// One row of the open menu: [caption, id, count or nil, own value or nil, selectable, object or nil]. nil if no row.
+static C4ValueArray *FnGetMenuItem(C4AulContext *cthr, C4ValueInt iIndex, C4Object *pObj)
+{
+	if (!pObj) pObj = cthr->Obj;
+	if (!pObj || !pObj->Menu || !pObj->Menu->IsActive()) return nullptr;
+	if (!Inside<C4ValueInt>(iIndex, 0, pObj->Menu->GetItemCount() - 1)) return nullptr;
+	C4MenuItem *pItem = pObj->Menu->GetItem(iIndex);
+	if (!pItem) return nullptr;
+	auto *row = new C4ValueArray(6);
+	(*row)[0] = C4VString(String(pItem->GetCaption()));
+	(*row)[1] = C4VID(pItem->GetC4ID());
+	if (pItem->GetCount() != C4MN_Item_NoCount) (*row)[2] = C4VInt(pItem->GetCount());
+	if (pItem->HasOwnValue()) (*row)[3] = C4VInt(pItem->GetValue());
+	(*row)[4] = C4VBool(pItem->GetIsSelectable());
+	(*row)[5] = C4VObj(pItem->GetObject());
+	return row;
+}
+
+// One menu key (COM_MenuEnter ... COM_MenuSelect) for the open menu, the same call as C4Object::DirectCom makes.
+static bool FnMenuControl(C4AulContext *cthr, C4ValueInt iCom, C4ValueInt iData, C4Object *pObj)
+{
+	if (!pObj) pObj = cthr->Obj;
+	if (!pObj || !pObj->Menu || !pObj->Menu->IsActive()) return false;
+	if (!Inside<C4ValueInt>(iCom, COM_MenuFirst, COM_MenuLast)) return false;
+	return pObj->Menu->Control(static_cast<uint8_t>(iCom), static_cast<int32_t>(iData));
+}
+
+// The message over an object that a player sees: [text, frames left], or nil. -1 frames: the message stays.
+static C4ValueArray *FnGetObjectMessage(C4AulContext *cthr, C4Object *pObj, C4ValueInt iPlayer)
+{
+	if (!pObj) pObj = cthr->Obj;
+	if (!pObj) return nullptr;
+	const C4GameMessage *pMsg = Game.Messages.FindShownAt(pObj, static_cast<int32_t>(iPlayer));
+	if (!pMsg) return nullptr;
+	auto *row = new C4ValueArray(2);
+	(*row)[0] = C4VString(String(pMsg->GetText()));
+	(*row)[1] = C4VInt(pMsg->GetDelay());
+	return row;
+}
+
+// One key of a player: the press (COM_Left ... COM_Special2) or its release (COM_Left_R ...). The same call as the control
+// queue makes for a key (C4ControlPlayerControl), so C4Player::InCom makes the single and double presses from it.
+// The key runs at once and adds nothing to the queue. A record or a network game holds the script call, not a second key.
+static bool FnPlayerControl(C4AulContext *cthr, C4ValueInt iPlayer, C4ValueInt iCom, C4ValueInt iData)
+{
+	C4Player *pPlr = Game.Players.Get(static_cast<int32_t>(iPlayer));
+	if (!pPlr || pPlr->Eliminated) return false;
+	if (!Inside<C4ValueInt>(iCom, COM_Left, COM_CursorRight_D)) return false;
+	C4ControlPlayerControl(pPlr->Number, static_cast<int32_t>(iCom), static_cast<int32_t>(iData)).Execute(nullptr);
+	return true;
+}
+
 static bool FnResortObjects(C4AulContext *cthr, C4String *szFunc, C4ValueInt Category)
 {
 	// safety
@@ -7111,6 +7178,11 @@ void InitFunctionMap(C4AulScriptEngine *pEngine)
 	AddFunc(pEngine, "GetMissionAccess",                FnGetMissionAccess);
 	AddFunc(pEngine, "CloseMenu",                       FnCloseMenu);
 	AddFunc(pEngine, "GetMenuSelection",                FnGetMenuSelection);
+	AddFunc(pEngine, "GetMenuCaption",                  FnGetMenuCaption); // clonk-harness patch 0004
+	AddFunc(pEngine, "GetMenuItem",                     FnGetMenuItem); // clonk-harness patch 0004
+	AddFunc(pEngine, "MenuControl",                     FnMenuControl); // clonk-harness patch 0004
+	AddFunc(pEngine, "GetObjectMessage",                FnGetObjectMessage); // clonk-harness patch 0004
+	AddFunc(pEngine, "PlayerControl",                   FnPlayerControl); // clonk-harness patch 0004
 	AddFunc(pEngine, "ResortObjects",                   FnResortObjects);
 	AddFunc(pEngine, "ResortObject",                    FnResortObject);
 	AddFunc(pEngine, "GetDefBottom",                    FnGetDefBottom);

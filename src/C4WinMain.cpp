@@ -236,7 +236,12 @@ int main(int argc, char *argv[])
 	{
 		enginePath = *originalPath;
 	}
+#ifdef USE_CONSOLE
+	// A console engine is a plain binary, not an app bundle: the game folder is the folder of the binary.
+	chdir(dirname(enginePath.data()));
+#else
 	chdir(dirname(dirname(dirname(dirname(enginePath.data())))));
+#endif
 #elif defined(__linux__)
 	if (std::getenv("APPIMAGE"))
 	{

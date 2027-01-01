@@ -39,9 +39,51 @@
 #endif
 
 #include <cassert>
+#include <cstdio>
+#include <cstdlib>
+#include <fstream>
 #include <stdexcept>
 
 constexpr unsigned int defaultGameTickDelay = 16;
+
+// clonk-harness: with CLONK_LOCKSTEP set, the timer runs no game frame. Only the console command /step runs frames.
+static bool IsLockstep()
+{
+	static const bool lockstep{[]
+	{
+		const char *const value{std::getenv("CLONK_LOCKSTEP")};
+		if (!value || !*value || SEqual(value, "0")) return false;
+		LogNTr("clonk-harness: lockstep on");
+		return true;
+	}()};
+	return lockstep;
+}
+
+// clonk-harness: /dumpmap <path> writes the material of each landscape pixel. It only reads the game state.
+static void DumpMap(const char *const path)
+{
+	if (!path || !*path || !Game.IsRunning)
+	{
+		LogNTr(spdlog::level::err, "clonk-harness: /dumpmap needs a path and a running game");
+		return;
+	}
+	const int32_t width{Game.Landscape.Width}, height{Game.Landscape.Height};
+	std::string data{std::format("CLONKMAP1\n{{\"w\":{},\"h\":{},\"frame\":{},\"materials\":[\"Sky\"", width, height, Game.FrameCounter)};
+	for (int32_t i{0}; i < Game.Material.Num; ++i) data += std::format(",\"{}\"", +Game.Material.Map[i].Name);
+	data += "]}\n";
+	data.reserve(data.size() + static_cast<std::size_t>(width) * height);
+	for (int32_t y{0}; y < height; ++y)
+		for (int32_t x{0}; x < width; ++x)
+			data.push_back(static_cast<char>(Game.Landscape._GetMat(x, y) + 1));
+
+	// clonk-harness: write to a temporary name and rename, so that a reader never sees a half file.
+	const std::string temp{std::string{path} + ".tmp"};
+	std::ofstream file{temp, std::ios::binary | std::ios::trunc};
+	file.write(data.data(), static_cast<std::streamsize>(data.size()));
+	file.close();
+	if (!file || std::rename(temp.c_str(), path) != 0)
+		LogNTr(spdlog::level::err, "clonk-harness: /dumpmap cannot write {}", path);
+}
 
 C4Sec1TimerCallbackBase::C4Sec1TimerCallbackBase() : pNext(nullptr), iRefs(2)
 {
@@ -452,7 +494,8 @@ void C4Application::Execute()
 	{
 		uint32_t iThisGameTick = timeGetTime();
 		// Game (do additional timing check)
-		if (Game.IsRunning && iRecursionCount <= 1) if (Game.GameGo || !iExtraGameTickDelay || (iThisGameTick > iLastGameTick + iExtraGameTickDelay))
+		// clonk-harness: in lockstep mode, only /step runs game frames
+		if (!IsLockstep() && Game.IsRunning && iRecursionCount <= 1) if (Game.GameGo || !iExtraGameTickDelay || (iThisGameTick > iLastGameTick + iExtraGameTickDelay))
 		{
 			// Execute
 			Game.Execute();
@@ -638,6 +681,24 @@ void C4Application::OnCommand(const char *szCmd)
 					Game.Network.StartLobbyCountdown(iTimeout);
 				break;
 			}
+		}
+
+		// clonk-harness: these commands are no controls, so they do not go into a record
+		if (SEqual(szCmd, "/step") || SEqual2(szCmd, "/step "))
+		{
+			// clonk-harness: /step N runs N game frames now
+			const long count{szPar ? std::strtol(szPar, nullptr, 10) : 1};
+			if (count < 1 || count > 1000000)
+				LogNTr(spdlog::level::err, "clonk-harness: /step needs a number from 1 to 1000000");
+			else
+				for (long i{0}; i < count && AppState == C4AS_Game && Game.IsRunning && !Game.HaltCount; ++i)
+					Game.Execute();
+			break;
+		}
+		if (SEqual(szCmd, "/dumpmap") || SEqual2(szCmd, "/dumpmap "))
+		{
+			DumpMap(szPar);
+			break;
 		}
 
 		// Normal commands

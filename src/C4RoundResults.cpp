@@ -309,6 +309,9 @@ void C4RoundResults::EvaluateGame()
 	C4Player *pFirstLocalPlayer = Game.Players.GetLocalByIndex(0);
 	int32_t iFirstLocalPlayer = pFirstLocalPlayer ? pFirstLocalPlayer->Number : NO_OWNER;
 	EvaluateGoals(Goals, FulfilledGoals, iFirstLocalPlayer);
+	// clonk-harness: the console engine quits in the frame of the game over and shows no dialog, so the log is the only
+	// place for the result. Counts only, no goal name.
+	LogNTr("Goals fulfilled: {} of {}.", FulfilledGoals.GetNumberOfIDs(), Goals.GetNumberOfIDs());
 	iPlayingTime = Game.Time;
 }
 

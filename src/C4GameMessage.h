@@ -80,6 +80,13 @@ protected:
 
 public:
 	int32_t GetPositioningFlags() const { return dwFlags & C4GM_PositioningFlags; }
+	// clonk-harness patch 0004: read access for the script function GetObjectMessage.
+	const char *GetText() const { return Text.getData(); }
+	int32_t GetDelay() const { return Delay; }
+	bool IsShownAt(const C4Object *pTarget, int32_t iPlayer) const
+	{
+		return Target == pTarget && (Type == C4GM_Target || (Type == C4GM_TargetPlayer && Player == iPlayer));
+	}
 };
 
 class C4GameMessageList
@@ -98,6 +105,13 @@ public:
 	void ClearPlayers(int32_t iPlayer, int32_t dwPositioningFlags);
 	void ClearPointers(C4Object *pObj);
 	void UpdateDef(C4ID idUpdDef); // called after reloaddef
+	// clonk-harness patch 0004: the last message over an object that a player sees, or nullptr.
+	const C4GameMessage *FindShownAt(const C4Object *pTarget, int32_t iPlayer) const
+	{
+		for (auto it = Messages.rbegin(); it != Messages.rend(); ++it)
+			if ((*it)->IsShownAt(pTarget, iPlayer)) return it->get();
+		return nullptr;
+	}
 	bool New(int32_t iType, const StdStrBuf &Text, C4Object *pTarget, int32_t iPlayer, int32_t iX = -1, int32_t iY = -1, uint32_t dwClr = 0xffFFFFFF, C4ID idDecoID = C4ID_None, const char *szPortraitDef = nullptr, uint32_t dwFlags = 0u, int32_t width = 0);
 	bool New(int32_t iType, const char *szText, C4Object *pTarget, int32_t iPlayer, int32_t iX, int32_t iY, uint8_t bCol);
 	bool New(int32_t iType, const char *szText, C4Object *pTarget, int32_t iPlayer, int32_t iX, int32_t iY, uint32_t dwClr, C4ID idDecoID = C4ID_None, const char *szPortraitDef = nullptr, uint32_t dwFlags = 0u, int32_t width = 0);
