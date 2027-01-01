@@ -20,8 +20,10 @@
 #include "spdlog/common.h"
 
 #include <array>
+#include <cstdlib>
 #include <string>
 
+#include <fcntl.h>
 #include <poll.h>
 #include <sys/time.h>
 #include <unistd.h>
@@ -204,6 +206,7 @@ void CStdApp::Init(const int argc, char **const argv)
 #endif
 
 	DoInit();
+	OpenCommandPipe();
 
 #ifdef WITH_GLIB
 	glibLogger = CreateGLibLogger();
@@ -231,6 +234,12 @@ void CStdApp::Clear()
 
 	close(Pipe[0]);
 	close(Pipe[1]);
+
+	if (commandPipe != -1)
+	{
+		close(commandPipe);
+		commandPipe = -1;
+	}
 
 #ifdef WITH_GLIB
 	g_main_loop_unref(loop);
@@ -413,6 +422,8 @@ C4AppHandleResult CStdApp::HandleMessage(const unsigned int timeout, const bool 
 
 #ifdef USE_CONSOLE
 	fds[2].fd = STDIN_FILENO;
+#else
+	fds[2].fd = commandPipe; // clonk-harness: poll ignores -1
 #endif
 
 	switch (StdSync::Poll(fds, (checkTimer || timeout != StdSync::Infinite) ? tv.tv_usec / 1000 : StdSync::Infinite))
@@ -451,6 +462,12 @@ C4AppHandleResult CStdApp::HandleMessage(const unsigned int timeout, const bool 
 			{
 				return HR_Failure;
 			}
+		}
+#else
+		// clonk-harness: also after an error, so that a broken pipe is closed and does not wake each poll
+		if (fds[2].revents)
+		{
+			ReadCommandPipe();
 		}
 #endif
 
@@ -602,6 +619,49 @@ bool CStdApp::ReadStdInCommand()
 	}
 
 	return true;
+}
+
+// clonk-harness: a game with a window reads command lines from the named pipe CLONK_COMMAND_PIPE, as the console engine
+// does from stdin. Without the variable, nothing changes. The build with GLib has another message loop and no pipe.
+void CStdApp::OpenCommandPipe()
+{
+#if !defined(USE_CONSOLE) && !defined(WITH_GLIB)
+	const char *const path{std::getenv("CLONK_COMMAND_PIPE")};
+	if (!path || !*path) return;
+
+	// Read and write: the pipe then has no end of file when a sender closes it.
+	commandPipe = open(path, O_RDWR | O_NONBLOCK | O_CLOEXEC);
+	if (commandPipe == -1)
+		LogNTr(spdlog::level::err, "clonk-harness: cannot open the command pipe {}: {}", path, std::strerror(errno));
+	else
+		LogNTr("clonk-harness: commands come from {}", path);
+#endif
+}
+
+// clonk-harness: reads what is there now and runs the complete lines. An error closes the pipe, and the game goes on.
+void CStdApp::ReadCommandPipe()
+{
+	char buffer[4096];
+	const ssize_t size{read(commandPipe, buffer, sizeof(buffer))};
+	if (size < 0 && (errno == EINTR || errno == EAGAIN)) return;
+	if (size <= 0)
+	{
+		LogNTr(spdlog::level::err, "clonk-harness: the command pipe ended");
+		close(commandPipe);
+		commandPipe = -1;
+		return;
+	}
+
+	for (ssize_t i{0}; i < size; ++i)
+		if (buffer[i] == '\n' || C4Strings::IsPrint(buffer[i])) commandText += buffer[i];
+
+	// A command can come back here through a nested HandleMessage, so take each line out before it runs.
+	for (std::size_t end; (end = commandText.find('\n')) != std::string::npos; )
+	{
+		const std::string line{commandText.substr(0, end)};
+		commandText.erase(0, end + 1);
+		if (!line.empty()) OnCommand(line.c_str());
+	}
 }
 
 #ifdef USE_X11
