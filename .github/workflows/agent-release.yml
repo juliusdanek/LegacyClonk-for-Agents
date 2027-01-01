@@ -1,0 +1,211 @@
+# Builds the release files of this fork: the game for Linux x86-64 and macOS arm64, each with and without a window.
+# All steps are scripts in agent/, so that each of them also runs on a normal machine.
+# - Push to agent-v* or claude/**, pull request into agent-v*: build and test. The files are artifacts of the run.
+# - Push of a tag like v365-agent.1: the same, then a draft release. A person publishes the draft.
+# release.yml, the release pipeline of upstream, leaves these tags out.
+name: Agent Release
+
+on:
+  push:
+    branches:
+      - 'agent-v*'
+      - 'claude/**'
+    tags:
+      - 'v*-agent.*'
+  pull_request:
+    branches:
+      - 'agent-v*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref_type != 'tag' }}
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  linux:
+    name: Linux x86-64, ${{ matrix.variant }}
+    # A pull request from a claude/ branch of this repository has the build of the push already.
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.repository
+      || !startsWith(github.head_ref, 'claude/')
+    runs-on: ubuntu-24.04
+    # Ubuntu 22.04, the system of the upstream build. Its C library decides which Linux versions can run the game.
+    container: ubuntu:22.04@sha256:f8094bc50f643efc04935a4bc01e4050c7e117cfaefc6653c8215aa876f7762f
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [no-window, window]
+    steps:
+      - name: Install Git
+        run: |
+          apt-get update -q
+          DEBIAN_FRONTEND=noninteractive apt-get install -y -q --no-install-recommends ca-certificates git
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Allow Git in the checkout
+        # The checkout belongs to another user than the one in the container.
+        run: git config --global --add safe.directory "$GITHUB_WORKSPACE"
+      - name: Install packages
+        run: agent/install-packages-linux.sh build window-build window-run test
+      - name: Build
+        run: agent/build-linux.sh ${{ matrix.variant }}
+      - name: Package
+        run: agent/package.sh ${{ matrix.variant }}
+      - name: Inspect
+        run: agent/inspect.sh agent/out/dist/LegacyClonk-agent-linux-x86_64-${{ matrix.variant }}.tar.gz
+      - name: Download game data
+        run: agent/get-game-data.sh agent/out/game-data
+      - name: Smoke test
+        run: >-
+          agent/smoke-${{ matrix.variant }}.sh
+          agent/out/dist/LegacyClonk-agent-linux-x86_64-${{ matrix.variant }}.tar.gz agent/out/game-data
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LegacyClonk-agent-linux-x86_64-${{ matrix.variant }}
+          path: agent/out/dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  linux-newer:
+    name: Test on ${{ matrix.runner }}
+    needs: [linux]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-26.04]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: LegacyClonk-agent-linux-*
+          merge-multiple: true
+          path: dist
+      - name: Install packages
+        run: agent/install-packages-linux.sh window-run test
+      - name: Inspect
+        run: for archive in dist/*.tar.gz; do agent/inspect.sh "$archive"; done
+      - name: Download game data
+        run: agent/get-game-data.sh agent/out/game-data
+      - name: Smoke test without a window
+        run: agent/smoke-no-window.sh dist/LegacyClonk-agent-linux-x86_64-no-window.tar.gz agent/out/game-data
+      - name: Smoke test with a window
+        run: agent/smoke-window.sh dist/LegacyClonk-agent-linux-x86_64-window.tar.gz agent/out/game-data
+
+  macos:
+    name: macOS arm64, ${{ matrix.variant }}
+    if: >-
+      github.event_name != 'pull_request'
+      || github.event.pull_request.head.repo.full_name != github.repository
+      || !startsWith(github.head_ref, 'claude/')
+    runs-on: macos-15
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [no-window, window]
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install LLVM and Ninja
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          brew update
+          brew install llvm@22 ninja
+      - name: Remove the PNG headers of Mono
+        # As in autobuild/platforms/Mac.sh: the build would find them before those of deps/.
+        run: sudo rm -rf /Library/Frameworks/Mono.framework/Headers
+      - name: Build
+        run: agent/build-macos.sh ${{ matrix.variant }}
+      - name: Package
+        run: agent/package.sh ${{ matrix.variant }}
+      - name: Inspect
+        run: agent/inspect.sh agent/out/dist/LegacyClonk-agent-macos-arm64-${{ matrix.variant }}.tar.gz
+      - name: Download game data
+        run: agent/get-game-data.sh agent/out/game-data
+      - name: Smoke test without a window
+        if: matrix.variant == 'no-window'
+        run: agent/smoke-no-window.sh agent/out/dist/LegacyClonk-agent-macos-arm64-no-window.tar.gz agent/out/game-data
+      - name: Smoke test with a window (a failure does not stop the run)
+        if: matrix.variant == 'window'
+        # It is not known if a hosted runner gives the game a screen with OpenGL. So read the log of this step:
+        # it says "Passed" or shows why the game did not start. Test the app on a real Mac before you publish a draft.
+        continue-on-error: true
+        run: agent/smoke-window.sh agent/out/dist/LegacyClonk-agent-macos-arm64-window.tar.gz agent/out/game-data
+      - uses: actions/upload-artifact@v7
+        with:
+          name: LegacyClonk-agent-macos-arm64-${{ matrix.variant }}
+          path: agent/out/dist/*.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+
+  checksums:
+    name: Checksums
+    needs: [linux, linux-newer, macos]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: LegacyClonk-agent-*
+          merge-multiple: true
+          path: dist
+      - name: Write SHA256SUMS
+        run: agent/checksums.sh dist
+      - uses: actions/upload-artifact@v7
+        with:
+          name: SHA256SUMS
+          path: dist/SHA256SUMS
+          if-no-files-found: error
+
+  draft-release:
+    name: Draft release
+    needs: [checksums]
+    if: github.event_name == 'push' && github.ref_type == 'tag'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          merge-multiple: true
+          path: dist
+      - name: Check the files
+        run: cd dist && sha256sum -c --strict SHA256SUMS
+      - name: Create the draft
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          TAG: ${{ github.ref_name }}
+        # A second run for the same tag replaces the files of the draft. It never changes a published release.
+        run: |
+          agent/release-notes.sh "$TAG" > notes.md
+          if draft="$(gh release view "$TAG" --json isDraft --jq .isDraft)"; then
+            if [ "$draft" != true ]; then echo "The release $TAG is published already." >&2; exit 1; fi
+            gh release upload "$TAG" --clobber dist/*
+            gh release edit "$TAG" --draft --notes-file notes.md
+          else
+            gh release create "$TAG" --draft --verify-tag --title "$TAG" --notes-file notes.md dist/*
+          fi
