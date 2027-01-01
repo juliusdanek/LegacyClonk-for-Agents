@@ -13,8 +13,9 @@ for list in "$@"; do
   case "$list" in
     build) packages+=(ca-certificates curl git zstd ninja-build binutils libc6-dev make perl file
                       libmpc3 libmpfr6 libgmp10 libisl23 libzstd1 zlib1g) ;;
-    window-build) packages+=(pkg-config libgl-dev libopengl-dev libglu1-mesa-dev libx11-dev libxpm-dev libxxf86vm-dev
-                             libglib2.0-dev) ;;
+    # libxext-dev: FindX11.cmake stops without it. libsm-dev and libice-dev: the prebuilt GLEW names these libraries.
+    window-build) packages+=(pkg-config libgl-dev libopengl-dev libglu1-mesa-dev libglib2.0-dev
+                             libx11-dev libxext-dev libxpm-dev libxxf86vm-dev libsm-dev libice-dev) ;;
     window-run) packages+=(libopengl0 libglx0 libglu1-mesa libx11-6 libxpm4 libxxf86vm1 libglib2.0-0 libgl1-mesa-dri) ;;
     test) packages+=(ca-certificates curl unzip binutils file xvfb xauth) ;;
     *) sed -n '2,7s/^# //p' "$0" >&2; exit 2 ;;
