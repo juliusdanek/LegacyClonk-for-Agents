@@ -33,12 +33,13 @@ fetch() {
 }
 
 # archive_name <window|no-window>: the name of the release file for this system, without its ending.
+# CLONK_TARGET_ARCH=arm64 on an Intel Mac: the name of the arm64 file that agent/build-macos.sh builds there.
 archive_name() {
   case "$1" in window|no-window) ;; *) die "the variant must be window or no-window, not '$1'" ;; esac
-  case "$(uname -s)-$(uname -m)" in
+  case "$(uname -s)-${CLONK_TARGET_ARCH:-$(uname -m)}" in
     Linux-x86_64) echo "LegacyClonk-agent-linux-x86_64-$1" ;;
     Darwin-arm64) echo "LegacyClonk-agent-macos-arm64-$1" ;;
-    *) die "these scripts build for Linux x86-64 and for macOS arm64 only, not for $(uname -s) $(uname -m)" ;;
+    *) die "these scripts build for Linux x86-64 and for macOS arm64 only, not for $(uname -s) ${CLONK_TARGET_ARCH:-$(uname -m)}" ;;
   esac
 }
 

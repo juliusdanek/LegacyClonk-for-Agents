@@ -6,6 +6,7 @@
 # The script downloads CMake, the C++ library and the prebuilt libraries and checks their SHA-256 sums.
 # Not fixed: the exact version of LLVM 22, the version of Ninja, the macOS SDK and the linker. BUILD-INFO.txt names them.
 # This script runs with the bash 3.2 of macOS.
+# CLONK_TARGET_ARCH=arm64 on an Intel Mac builds the arm64 programs there. They cannot run on that Mac.
 set -euo pipefail
 . "$(dirname "$0")/lib.sh"
 
@@ -69,6 +70,16 @@ CONSOLE=OFF
 [ "$VARIANT" = window ] || CONSOLE=ON
 OPTIONS=(-DCMAKE_BUILD_TYPE=RelWithDebInfo "-DCMAKE_OSX_DEPLOYMENT_TARGET=$MACOS_TARGET" -DUSE_LTO=OFF -DUSE_TESTS=OFF
          "-DUSE_CONSOLE=$CONSOLE" "-DCMAKE_EXE_LINKER_FLAGS_RELWITHDEBINFO=-Wl,-no_exported_symbols")
+SYSTEM="System: macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))"
+if [ "${CLONK_TARGET_ARCH:-$(uname -m)}" != "$(uname -m)" ]; then
+  # CMAKE_SYSTEM_NAME tells CMake that this is a cross-build. Then CMake does not start the test program of
+  # cmake/GetArchitecture.cmake, which is for arm64. It takes the result of that program from the three last options.
+  OPTIONS+=("-DCMAKE_OSX_ARCHITECTURES=$CLONK_TARGET_ARCH" -DCMAKE_SYSTEM_NAME=Darwin "-DCMAKE_SYSTEM_VERSION=$(uname -r)"
+            "-DCMAKE_SYSTEM_PROCESSOR=$CLONK_TARGET_ARCH" -DGET_ARCHITECTURE_RUN_RESULT=0
+            -DGET_ARCHITECTURE_RUN_RESULT__TRYRUN_OUTPUT_STDOUT=aarch64 -DGET_ARCHITECTURE_RUN_RESULT__TRYRUN_OUTPUT_STDERR=)
+  SYSTEM="$SYSTEM on $(uname -m), runner image ${ImageOS:-none} ${ImageVersion:-}
+  Cross-build: made on an Intel host ($(uname -m)) for $CLONK_TARGET_ARCH. The programs were not started on that host."
+fi
 "$CMAKE" -S "$ROOT" -B "$TREE" -G Ninja -DCMAKE_TOOLCHAIN_FILE="$ROOT/autobuild/platforms/clang_mac.cmake" "${OPTIONS[@]}"
 check_spdlog "$TREE"
 "$CMAKE" --build "$TREE"
@@ -86,7 +97,7 @@ else
 fi
 cp "$TREE/_deps/spdlog-src/LICENSE" "$STAGE/licenses/libraries/spdlog"
 build_info "$NAME" "${OPTIONS[*]}" \
-  "System: macOS $(sw_vers -productVersion) ($(sw_vers -buildVersion))" \
+  "$SYSTEM" \
   "Oldest macOS for the program: $MACOS_TARGET" \
   "macOS SDK: $(xcrun --sdk "$OSX_SDK" --show-sdk-version 2>/dev/null || echo unknown)" \
   "Compiler: $COMPILER (Homebrew)" \
