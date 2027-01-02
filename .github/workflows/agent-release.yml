@@ -106,8 +106,14 @@ jobs:
 
   # Both macOS programs share one job, so that it needs only one runner. Hosted macOS arm64 runners are scarce: GitHub
   # cancels a job that waits 15 minutes for one. So there are up to 8 attempts, one after the other.
-  # The next attempt starts only when the one before was cancelled and never had a runner. It does not start after
-  # a failed build or test, after the time limit, or when a person or a newer push cancelled the run.
+  # After an attempt without success, a short job "Next attempt" decides. It starts the next attempt only when the one
+  # before never had a runner (no output "started"). It does not after a failed build or test, or when the branch has
+  # a newer commit.
+  # The conditions use always() and not !cancelled(): with !cancelled(), the next attempt was skipped after GitHub had
+  # cancelled an attempt that got no runner. The cost: a cancelled run does not stop the attempts 2 to 8.
+  # - After a newer push, the present attempt goes on to its end and no other one starts. The new run waits until then.
+  # - After "Cancel workflow" on the website, the attempts go on. To stop them, use the REST API:
+  #   gh api -X POST repos/OWNER/REPO/actions/runs/RUN_ID/force-cancel
   # The attempts 2 to 8 use the parts of attempt 1 that have a name with "&".
   macos-1:
     name: macOS arm64, attempt 1
@@ -171,75 +177,193 @@ jobs:
           compression-level: 0
           overwrite: true
 
+  next-2:
+    name: Next attempt (2)
+    needs: [macos-1]
+    if: ${{ always() && needs.macos-1.result != 'success' && needs.macos-1.result != 'skipped' && needs.macos-1.outputs.started != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: &next-outputs
+      retry: ${{ steps.decide.outputs.retry }}
+    steps: &next-steps
+      - name: Stop when the branch has a newer commit
+        id: decide
+        env:
+          REF: ${{ github.event_name == 'pull_request' && format('refs/pull/{0}/head', github.event.number) || github.ref }}
+          SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+        run: |
+          newest=""
+          if [ "$GITHUB_REF_TYPE" != tag ]; then
+            newest="$(git ls-remote "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY" "$REF" | cut -f 1)" || newest=""
+          fi
+          if [ -n "$newest" ] && [ "$newest" != "$SHA" ]; then
+            echo "$REF is at $newest now, not at $SHA. No next attempt."
+          else
+            echo "The attempt got no runner. The next one starts."
+            echo "retry=true" >> "$GITHUB_OUTPUT"
+          fi
+
   macos-2:
     name: macOS arm64, attempt 2
-    needs: [macos-1]
-    if: ${{ !cancelled() && needs.macos-1.result == 'cancelled' && needs.macos-1.outputs.started != 'true' }}
+    needs: [next-2]
+    if: ${{ always() && needs.next-2.outputs.retry == 'true' }}
     runs-on: *macos-runner
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
+
+  next-3:
+    name: Next attempt (3)
+    needs: [macos-2]
+    if: ${{ always() && needs.macos-2.result != 'success' && needs.macos-2.result != 'skipped' && needs.macos-2.outputs.started != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: *next-outputs
+    steps: *next-steps
 
   macos-3:
     name: macOS arm64, attempt 3
-    needs: [macos-2]
-    if: ${{ !cancelled() && needs.macos-2.result == 'cancelled' && needs.macos-2.outputs.started != 'true' }}
+    needs: [next-3]
+    if: ${{ always() && needs.next-3.outputs.retry == 'true' }}
     runs-on: *macos-runner
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
+
+  next-4:
+    name: Next attempt (4)
+    needs: [macos-3]
+    if: ${{ always() && needs.macos-3.result != 'success' && needs.macos-3.result != 'skipped' && needs.macos-3.outputs.started != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: *next-outputs
+    steps: *next-steps
 
   macos-4:
     name: macOS arm64, attempt 4
-    needs: [macos-3]
-    if: ${{ !cancelled() && needs.macos-3.result == 'cancelled' && needs.macos-3.outputs.started != 'true' }}
+    needs: [next-4]
+    if: ${{ always() && needs.next-4.outputs.retry == 'true' }}
     runs-on: *macos-runner
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
+
+  next-5:
+    name: Next attempt (5)
+    needs: [macos-4]
+    if: ${{ always() && needs.macos-4.result != 'success' && needs.macos-4.result != 'skipped' && needs.macos-4.outputs.started != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: *next-outputs
+    steps: *next-steps
 
   macos-5:
     name: macOS arm64, attempt 5
-    needs: [macos-4]
-    if: ${{ !cancelled() && needs.macos-4.result == 'cancelled' && needs.macos-4.outputs.started != 'true' }}
+    needs: [next-5]
+    if: ${{ always() && needs.next-5.outputs.retry == 'true' }}
     runs-on: *macos-runner
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
+
+  next-6:
+    name: Next attempt (6)
+    needs: [macos-5]
+    if: ${{ always() && needs.macos-5.result != 'success' && needs.macos-5.result != 'skipped' && needs.macos-5.outputs.started != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: *next-outputs
+    steps: *next-steps
 
   macos-6:
     name: macOS arm64, attempt 6
-    needs: [macos-5]
-    if: ${{ !cancelled() && needs.macos-5.result == 'cancelled' && needs.macos-5.outputs.started != 'true' }}
+    needs: [next-6]
+    if: ${{ always() && needs.next-6.outputs.retry == 'true' }}
     runs-on: *macos-runner
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
+
+  next-7:
+    name: Next attempt (7)
+    needs: [macos-6]
+    if: ${{ always() && needs.macos-6.result != 'success' && needs.macos-6.result != 'skipped' && needs.macos-6.outputs.started != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: *next-outputs
+    steps: *next-steps
 
   macos-7:
     name: macOS arm64, attempt 7
-    needs: [macos-6]
-    if: ${{ !cancelled() && needs.macos-6.result == 'cancelled' && needs.macos-6.outputs.started != 'true' }}
+    needs: [next-7]
+    if: ${{ always() && needs.next-7.outputs.retry == 'true' }}
     runs-on: *macos-runner
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
 
+  next-8:
+    name: Next attempt (8)
+    needs: [macos-7]
+    if: ${{ always() && needs.macos-7.result != 'success' && needs.macos-7.result != 'skipped' && needs.macos-7.outputs.started != 'true' }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs: *next-outputs
+    steps: *next-steps
+
   macos-8:
     name: macOS arm64, attempt 8
-    needs: [macos-7]
-    if: ${{ !cancelled() && needs.macos-7.result == 'cancelled' && needs.macos-7.outputs.started != 'true' }}
+    needs: [next-8]
+    if: ${{ always() && needs.next-8.outputs.retry == 'true' }}
     runs-on: *macos-runner
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
+
+  # Diagnosis, to be removed later: what does GitHub report after an attempt without a runner? GitHub allows cancelled(),
+  # failure() and success() only in an "if". So each has a job that runs (result "success") when the function is true.
+  is-cancelled:
+    name: Diagnosis, cancelled()
+    needs: [macos-1]
+    if: ${{ cancelled() }}
+    runs-on: ubuntu-24.04
+    steps: &nothing
+      - run: 'true'
+  is-failure:
+    name: Diagnosis, failure()
+    needs: [macos-1]
+    if: ${{ failure() }}
+    runs-on: ubuntu-24.04
+    steps: *nothing
+  is-success:
+    name: Diagnosis, success()
+    needs: [macos-1]
+    if: ${{ success() }}
+    runs-on: ubuntu-24.04
+    steps: *nothing
+  diagnosis:
+    name: Diagnosis of attempt 1
+    needs: [macos-1, is-cancelled, is-failure, is-success]
+    if: ${{ always() && needs.macos-1.result != 'skipped' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          echo "result: ${{ needs.macos-1.result }}"
+          echo "started: '${{ needs.macos-1.outputs.started }}'"
+          echo "cancelled(): ${{ needs.is-cancelled.result == 'success' }}"
+          echo "failure(): ${{ needs.is-failure.result == 'success' }}"
+          echo "success(): ${{ needs.is-success.result == 'success' }}"
+          echo "$NEEDS"
 
   checksums:
     name: Checksums
     needs: [linux, linux-newer, macos-1, macos-2, macos-3, macos-4, macos-5, macos-6, macos-7, macos-8]
     # Needs all Linux jobs and one good macOS attempt. The other attempts are cancelled or skipped.
+    # always() for the reason above. It starts nothing without these results.
     if: >-
-      ${{ !cancelled()
+      ${{ always()
       && needs.linux.result == 'success'
       && needs.linux-newer.result == 'success'
       && (needs.macos-1.result == 'success' || needs.macos-2.result == 'success'
@@ -270,7 +394,7 @@ jobs:
     needs: [checksums]
     # The result of Checksums must be named: a cancelled macOS attempt before it would make GitHub skip this job.
     if: >-
-      ${{ !cancelled()
+      ${{ always()
       && needs.checksums.result == 'success'
       && github.event_name == 'push' && github.ref_type == 'tag' }}
     runs-on: ubuntu-24.04
