@@ -109,11 +109,14 @@ jobs:
   # After an attempt without success, a short job "Next attempt" decides. It starts the next attempt only when the one
   # before never had a runner (no output "started"). It does not after a failed build or test, or when the branch has
   # a newer commit.
-  # The conditions use always() and not !cancelled(): with !cancelled(), the next attempt was skipped after GitHub had
-  # cancelled an attempt that got no runner. The cost: a cancelled run does not stop the attempts 2 to 8.
-  # - After a newer push, the present attempt goes on to its end and no other one starts. The new run waits until then.
-  # - After "Cancel workflow" on the website, the attempts go on. To stop them, use the REST API:
-  #   gh api -X POST repos/OWNER/REPO/actions/runs/RUN_ID/force-cancel
+  # The condition tests the output "started" and not a result like "cancelled": for a job that got no runner,
+  # needs.<job>.result is "abandoned" (not a documented value), and cancelled(), failure() and success() are all false.
+  # always() is there because GitHub skips a job without such a function when a job before it had no success.
+  # How to stop a run:
+  # - A newer push: seen once, while attempt 1 waited for a runner. GitHub cancelled the run, and then each later
+  #   attempt as it was created.
+  # - "Cancel workflow" on the website: not tested with this chain.
+  # - The REST API stops a run in any case: gh api -X POST repos/OWNER/REPO/actions/runs/RUN_ID/force-cancel
   # The attempts 2 to 8 use the parts of attempt 1 that have a name with "&".
   macos-1:
     name: macOS arm64, attempt 1
@@ -319,43 +322,6 @@ jobs:
     timeout-minutes: *macos-timeout
     outputs: *macos-outputs
     steps: *macos-steps
-
-  # Diagnosis, to be removed later: what does GitHub report after an attempt without a runner? GitHub allows cancelled(),
-  # failure() and success() only in an "if". So each has a job that runs (result "success") when the function is true.
-  is-cancelled:
-    name: Diagnosis, cancelled()
-    needs: [macos-1]
-    if: ${{ cancelled() }}
-    runs-on: ubuntu-24.04
-    steps: &nothing
-      - run: 'true'
-  is-failure:
-    name: Diagnosis, failure()
-    needs: [macos-1]
-    if: ${{ failure() }}
-    runs-on: ubuntu-24.04
-    steps: *nothing
-  is-success:
-    name: Diagnosis, success()
-    needs: [macos-1]
-    if: ${{ success() }}
-    runs-on: ubuntu-24.04
-    steps: *nothing
-  diagnosis:
-    name: Diagnosis of attempt 1
-    needs: [macos-1, is-cancelled, is-failure, is-success]
-    if: ${{ always() && needs.macos-1.result != 'skipped' }}
-    runs-on: ubuntu-24.04
-    steps:
-      - env:
-          NEEDS: ${{ toJSON(needs) }}
-        run: |
-          echo "result: ${{ needs.macos-1.result }}"
-          echo "started: '${{ needs.macos-1.outputs.started }}'"
-          echo "cancelled(): ${{ needs.is-cancelled.result == 'success' }}"
-          echo "failure(): ${{ needs.is-failure.result == 'success' }}"
-          echo "success(): ${{ needs.is-success.result == 'success' }}"
-          echo "$NEEDS"
 
   checksums:
     name: Checksums
