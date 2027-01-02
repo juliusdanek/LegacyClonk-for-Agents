@@ -14,7 +14,7 @@ It is not an official LegacyClonk release. The LegacyClonk project does not supp
 | Game folder on macOS | The program without a window uses its own folder as the game folder. | Not switchable. Only the build without a window on macOS has it. |
 | Random seed | The environment variable `CLONK_SEED=<number>` fixes the random seed of a round. | The seed comes from the time. |
 | Frame steps | `CLONK_LOCKSTEP=1` stops the clock of the game. The console command `/step N` runs N frames. `/dumpmap <path>` writes the material of each landscape pixel to a file. | The clock runs the game. |
-| Script functions | `GetMenuCaption`, `GetMenuItem`, `MenuControl`, `GetObjectMessage` and `PlayerControl` read menus and messages and press keys. | The functions do nothing until a script calls them. |
+| Script functions | `GetMenuCaption`, `GetMenuItem`, `GetMenuItemCommand`, `MenuControl`, `GetObjectMessage` and `PlayerControl` read menus and messages and press keys. | The functions do nothing until a script calls them. |
 | Goal count | At the end of a round, the log has the line `Goals fulfilled: X of Y.` | Not switchable. |
 | Command pipe | `CLONK_COMMAND_PIPE=<path>` names a named pipe. The game with a window reads commands from it. | The game with a window reads no commands. |
 | Network build number | Network games use the build number of upstream plus 1000000. This fork and the stock game refuse to join each other. | Not switchable. The build number in scripts, saved games, records and the log is the one of upstream. |
