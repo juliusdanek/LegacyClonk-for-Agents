@@ -99,7 +99,8 @@ On macOS, some versions are not fixed: the exact version of LLVM 22, Ninja, the 
 ## How to make a release
 
 `.github/workflows/agent-release.yml` runs these scripts for each push to `agent-v*` and `claude/**` and for each pull request into `agent-v*`.
-The macOS part gets up to three attempts, because GitHub cancels a job that finds no free runner. GitHub can mark the whole run as failed although a later attempt succeeded.
+The macOS part gets up to eight attempts, because GitHub cancels a job that finds no free runner for 15 minutes. A failed build or test is not tried again.
+GitHub can mark the whole run as failed although a later attempt succeeded.
 The release files are complete when the job "Checksums" is green.
 
 A pushed tag `v365-agent.<number>` also makes a draft release. Check the draft and test the app on a Mac, then publish it.
