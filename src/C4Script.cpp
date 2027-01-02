@@ -4514,6 +4514,18 @@ static C4ValueArray *FnGetMenuItem(C4AulContext *cthr, C4ValueInt iIndex, C4Obje
 	return row;
 }
 
+// The command of one row of the open menu: the script that the engine runs for a choice of this row. nil if no row.
+// It says what the row does, and it is the same in each language of the game.
+static C4String *FnGetMenuItemCommand(C4AulContext *cthr, C4ValueInt iIndex, C4Object *pObj)
+{
+	if (!pObj) pObj = cthr->Obj;
+	if (!pObj || !pObj->Menu || !pObj->Menu->IsActive()) return nullptr;
+	if (!Inside<C4ValueInt>(iIndex, 0, pObj->Menu->GetItemCount() - 1)) return nullptr;
+	C4MenuItem *pItem = pObj->Menu->GetItem(iIndex);
+	if (!pItem) return nullptr;
+	return String(pItem->GetCommand());
+}
+
 // One menu key (COM_MenuEnter ... COM_MenuSelect) for the open menu, the same call as C4Object::DirectCom makes.
 static bool FnMenuControl(C4AulContext *cthr, C4ValueInt iCom, C4ValueInt iData, C4Object *pObj)
 {
@@ -7180,6 +7192,7 @@ void InitFunctionMap(C4AulScriptEngine *pEngine)
 	AddFunc(pEngine, "GetMenuSelection",                FnGetMenuSelection);
 	AddFunc(pEngine, "GetMenuCaption",                  FnGetMenuCaption); // clonk-harness patch 0004
 	AddFunc(pEngine, "GetMenuItem",                     FnGetMenuItem); // clonk-harness patch 0004
+	AddFunc(pEngine, "GetMenuItemCommand",              FnGetMenuItemCommand); // clonk-harness patch 0006
 	AddFunc(pEngine, "MenuControl",                     FnMenuControl); // clonk-harness patch 0004
 	AddFunc(pEngine, "GetObjectMessage",                FnGetObjectMessage); // clonk-harness patch 0004
 	AddFunc(pEngine, "PlayerControl",                   FnPlayerControl); // clonk-harness patch 0004
