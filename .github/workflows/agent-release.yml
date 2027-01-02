@@ -105,19 +105,24 @@ jobs:
         run: agent/smoke-window.sh dist/LegacyClonk-agent-linux-x86_64-window.tar.gz agent/out/game-data
 
   # Both macOS programs share one job, so that it needs only one runner. Hosted macOS arm64 runners are scarce: GitHub
-  # cancels a job that waits 15 minutes for one. So there are up to 8 attempts, one after the other.
-  # After an attempt without success, a short job "Next attempt" decides. It starts the next attempt only when the one
-  # before never had a runner (no output "started"). It does not after a failed build or test, or when the branch has
-  # a newer commit.
+  # cancels a job that waits 15 minutes for one. So there are two attempts on Apple silicon and a fallback:
+  # - macos-1 builds and tests on Apple silicon.
+  # - When macos-1 never had a runner (no output "started"), macos-2 and macos-cross start at the same time. macos-2 is
+  #   the same job again. macos-cross builds the same arm64 programs on an Intel Mac, which GitHub has more of.
+  # The Intel Mac cannot start the programs. macos-cross inspects the files, but has no smoke test.
+  # "Checksums" takes the files of the good attempt on Apple silicon. Only without one does it take those of macos-cross.
+  # The release notes and BUILD-INFO.txt then say so.
+  # After a failed build or test on Apple silicon there is no next attempt, and the files of macos-cross are not used.
+  # next-2 makes the decision. It also starts nothing when the branch has a newer commit.
   # The condition tests the output "started" and not a result like "cancelled": for a job that got no runner,
   # needs.<job>.result is "abandoned" (not a documented value), and cancelled(), failure() and success() are all false.
   # always() is there because GitHub skips a job without such a function when a job before it had no success.
   # How to stop a run:
   # - A newer push: seen once, while attempt 1 waited for a runner. GitHub cancelled the run, and then each later
   #   attempt as it was created.
-  # - "Cancel workflow" on the website: not tested with this chain.
+  # - "Cancel workflow" on the website: not tested with these jobs.
   # - The REST API stops a run in any case: gh api -X POST repos/OWNER/REPO/actions/runs/RUN_ID/force-cancel
-  # The attempts 2 to 8 use the parts of attempt 1 that have a name with "&".
+  # Attempt 2 uses the parts of attempt 1 that have a name with "&".
   macos-1:
     name: macOS arm64, attempt 1
     if: >-
@@ -181,14 +186,14 @@ jobs:
           overwrite: true
 
   next-2:
-    name: Next attempt (2)
+    name: Next attempt
     needs: [macos-1]
     if: ${{ always() && needs.macos-1.result != 'success' && needs.macos-1.result != 'skipped' && needs.macos-1.outputs.started != 'true' }}
     runs-on: ubuntu-24.04
     timeout-minutes: 5
-    outputs: &next-outputs
+    outputs:
       retry: ${{ steps.decide.outputs.retry }}
-    steps: &next-steps
+    steps:
       - name: Stop when the branch has a newer commit
         id: decide
         env:
@@ -202,7 +207,7 @@ jobs:
           if [ -n "$newest" ] && [ "$newest" != "$SHA" ]; then
             echo "$REF is at $newest now, not at $SHA. No next attempt."
           else
-            echo "The attempt got no runner. The next one starts."
+            echo "Attempt 1 got no runner. Attempt 2 and the build on an Intel Mac start."
             echo "retry=true" >> "$GITHUB_OUTPUT"
           fi
 
@@ -215,136 +220,92 @@ jobs:
     outputs: *macos-outputs
     steps: *macos-steps
 
-  next-3:
-    name: Next attempt (3)
-    needs: [macos-2]
-    if: ${{ always() && needs.macos-2.result != 'success' && needs.macos-2.result != 'skipped' && needs.macos-2.outputs.started != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs: *next-outputs
-    steps: *next-steps
-
-  macos-3:
-    name: macOS arm64, attempt 3
-    needs: [next-3]
-    if: ${{ always() && needs.next-3.outputs.retry == 'true' }}
-    runs-on: *macos-runner
-    timeout-minutes: *macos-timeout
-    outputs: *macos-outputs
-    steps: *macos-steps
-
-  next-4:
-    name: Next attempt (4)
-    needs: [macos-3]
-    if: ${{ always() && needs.macos-3.result != 'success' && needs.macos-3.result != 'skipped' && needs.macos-3.outputs.started != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs: *next-outputs
-    steps: *next-steps
-
-  macos-4:
-    name: macOS arm64, attempt 4
-    needs: [next-4]
-    if: ${{ always() && needs.next-4.outputs.retry == 'true' }}
-    runs-on: *macos-runner
-    timeout-minutes: *macos-timeout
-    outputs: *macos-outputs
-    steps: *macos-steps
-
-  next-5:
-    name: Next attempt (5)
-    needs: [macos-4]
-    if: ${{ always() && needs.macos-4.result != 'success' && needs.macos-4.result != 'skipped' && needs.macos-4.outputs.started != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs: *next-outputs
-    steps: *next-steps
-
-  macos-5:
-    name: macOS arm64, attempt 5
-    needs: [next-5]
-    if: ${{ always() && needs.next-5.outputs.retry == 'true' }}
-    runs-on: *macos-runner
-    timeout-minutes: *macos-timeout
-    outputs: *macos-outputs
-    steps: *macos-steps
-
-  next-6:
-    name: Next attempt (6)
-    needs: [macos-5]
-    if: ${{ always() && needs.macos-5.result != 'success' && needs.macos-5.result != 'skipped' && needs.macos-5.outputs.started != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs: *next-outputs
-    steps: *next-steps
-
-  macos-6:
-    name: macOS arm64, attempt 6
-    needs: [next-6]
-    if: ${{ always() && needs.next-6.outputs.retry == 'true' }}
-    runs-on: *macos-runner
-    timeout-minutes: *macos-timeout
-    outputs: *macos-outputs
-    steps: *macos-steps
-
-  next-7:
-    name: Next attempt (7)
-    needs: [macos-6]
-    if: ${{ always() && needs.macos-6.result != 'success' && needs.macos-6.result != 'skipped' && needs.macos-6.outputs.started != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs: *next-outputs
-    steps: *next-steps
-
-  macos-7:
-    name: macOS arm64, attempt 7
-    needs: [next-7]
-    if: ${{ always() && needs.next-7.outputs.retry == 'true' }}
-    runs-on: *macos-runner
-    timeout-minutes: *macos-timeout
-    outputs: *macos-outputs
-    steps: *macos-steps
-
-  next-8:
-    name: Next attempt (8)
-    needs: [macos-7]
-    if: ${{ always() && needs.macos-7.result != 'success' && needs.macos-7.result != 'skipped' && needs.macos-7.outputs.started != 'true' }}
-    runs-on: ubuntu-24.04
-    timeout-minutes: 5
-    outputs: *next-outputs
-    steps: *next-steps
-
-  macos-8:
-    name: macOS arm64, attempt 8
-    needs: [next-8]
-    if: ${{ always() && needs.next-8.outputs.retry == 'true' }}
-    runs-on: *macos-runner
-    timeout-minutes: *macos-timeout
-    outputs: *macos-outputs
-    steps: *macos-steps
+  macos-cross:
+    name: macOS arm64, built on an Intel Mac
+    needs: [next-2]
+    if: ${{ always() && needs.next-2.outputs.retry == 'true' }}
+    runs-on: macos-15-intel
+    timeout-minutes: 60
+    env:
+      CLONK_TARGET_ARCH: arm64
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - name: Install LLVM and Ninja
+        env:
+          HOMEBREW_NO_INSTALL_CLEANUP: 1
+          HOMEBREW_NO_INSTALLED_DEPENDENTS_CHECK: 1
+        run: |
+          brew update
+          brew install llvm@22 ninja
+      - name: Remove the PNG headers of Mono
+        # As in attempt 1.
+        run: sudo rm -rf /Library/Frameworks/Mono.framework/Headers
+      - name: Build without a window
+        run: agent/build-macos.sh no-window
+      - name: Package and inspect without a window
+        run: |
+          agent/package.sh no-window
+          agent/inspect.sh agent/out/dist/LegacyClonk-agent-macos-arm64-no-window.tar.gz
+      - name: Build with a window
+        run: agent/build-macos.sh window
+      - name: Package and inspect with a window
+        run: |
+          agent/package.sh window
+          agent/inspect.sh agent/out/dist/LegacyClonk-agent-macos-arm64-window.tar.gz
+      # The files have the same names as those of the attempts on Apple silicon. So the artifacts must have other names,
+      # and these must not start with "LegacyClonk-agent-".
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Intel-built-LegacyClonk-agent-macos-arm64-no-window
+          path: agent/out/dist/LegacyClonk-agent-macos-arm64-no-window.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Intel-built-LegacyClonk-agent-macos-arm64-window
+          path: agent/out/dist/LegacyClonk-agent-macos-arm64-window.tar.gz
+          if-no-files-found: error
+          compression-level: 0
+          overwrite: true
 
   checksums:
     name: Checksums
-    needs: [linux, linux-newer, macos-1, macos-2, macos-3, macos-4, macos-5, macos-6, macos-7, macos-8]
-    # Needs all Linux jobs and one good macOS attempt. The other attempts are cancelled or skipped.
+    needs: [linux, linux-newer, macos-1, macos-2, macos-cross]
+    # Needs all Linux jobs and the macOS files: from a good attempt on Apple silicon, or else from the Intel Mac.
+    # An attempt 2 that had a runner and failed stops the release, also when the build on the Intel Mac is good.
     # always() for the reason above. It starts nothing without these results.
     if: >-
       ${{ always()
       && needs.linux.result == 'success'
       && needs.linux-newer.result == 'success'
       && (needs.macos-1.result == 'success' || needs.macos-2.result == 'success'
-      || needs.macos-3.result == 'success' || needs.macos-4.result == 'success'
-      || needs.macos-5.result == 'success' || needs.macos-6.result == 'success'
-      || needs.macos-7.result == 'success' || needs.macos-8.result == 'success') }}
+      || (needs.macos-cross.result == 'success' && needs.macos-2.outputs.started != 'true')) }}
     runs-on: ubuntu-24.04
     timeout-minutes: 10
+    outputs:
+      macos_build: ${{ steps.macos.outputs.build }}
     steps:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      - name: Choose the macOS files
+        id: macos
+        env:
+          BUILD: ${{ (needs.macos-1.result == 'success' || needs.macos-2.result == 'success') && 'native' || 'cross' }}
+        run: |
+          echo "macOS files: $BUILD"
+          echo "build=$BUILD" >> "$GITHUB_OUTPUT"
       - uses: actions/download-artifact@v8
         with:
-          pattern: LegacyClonk-agent-*
+          pattern: LegacyClonk-agent-linux-*
+          merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ steps.macos.outputs.build == 'cross' && 'Intel-built-LegacyClonk-agent-macos-*' || 'LegacyClonk-agent-macos-*' }}
           merge-multiple: true
           path: dist
       - name: Write SHA256SUMS
@@ -371,9 +332,20 @@ jobs:
       - uses: actions/checkout@v6
         with:
           persist-credentials: false
+      # The same files as in "Checksums". The run can also hold macOS files that are not for the release.
       - uses: actions/download-artifact@v8
         with:
+          pattern: LegacyClonk-agent-linux-*
           merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: ${{ needs.checksums.outputs.macos_build == 'cross' && 'Intel-built-LegacyClonk-agent-macos-*' || 'LegacyClonk-agent-macos-*' }}
+          merge-multiple: true
+          path: dist
+      - uses: actions/download-artifact@v8
+        with:
+          name: SHA256SUMS
           path: dist
       - name: Check the files
         run: cd dist && sha256sum -c --strict SHA256SUMS
@@ -382,6 +354,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
           TAG: ${{ github.ref_name }}
+          MACOS_BUILD: ${{ needs.checksums.outputs.macos_build }}
         # A second run for the same tag replaces the files of the draft. It never changes a published release.
         run: |
           agent/release-notes.sh "$TAG" > notes.md

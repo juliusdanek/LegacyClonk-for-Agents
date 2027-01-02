@@ -99,8 +99,18 @@ On macOS, some versions are not fixed: the exact version of LLVM 22, Ninja, the 
 ## How to make a release
 
 `.github/workflows/agent-release.yml` runs these scripts for each push to `agent-v*` and `claude/**` and for each pull request into `agent-v*`.
-The macOS part gets up to eight attempts, because GitHub cancels a job that finds no free runner for 15 minutes. A failed build or test is not tried again.
-GitHub can mark the whole run as failed although a later attempt succeeded.
+The Linux files and the macOS files from Apple silicon are built, inspected and started in a test.
+
+GitHub often has no free Apple silicon runner and cancels a job that waits 15 minutes for one. Then two jobs start at the same time:
+
+- a second attempt on Apple silicon, with the same tests,
+- a build of the same arm64 programs on an Intel Mac. It inspects the files, but it cannot start the programs.
+
+The release gets the files from Apple silicon if one of the two attempts succeeds, and otherwise the files from the Intel Mac. It never mixes them.
+For files from the Intel Mac, the release notes and `BUILD-INFO.txt` say so. Start both macOS programs on an Apple silicon Mac before you publish such a release.
+After a failed build or test on Apple silicon there is no fallback, and no release.
+
+GitHub can mark the whole run as failed although the release files are good: an attempt without a runner counts as a failure.
 The release files are complete when the job "Checksums" is green.
 
 A pushed tag `v365-agent.<number>` also makes a draft release. Check the draft and test the app on a Mac, then publish it.
