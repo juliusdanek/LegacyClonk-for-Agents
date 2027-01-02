@@ -1,6 +1,6 @@
 # The fixed versions of the release build. The scripts in this folder read this file.
 # To move the fork to a later upstream release, change the values here and in the "container" and "runs-on" lines
-# of .github/workflows/agent-release.yml and agent-macos.yml.
+# of .github/workflows/agent-release.yml.
 # shellcheck shell=bash disable=SC2034  # The scripts that read this file use the variables.
 
 # The upstream release that this branch starts from. The game data comes from the same release.
